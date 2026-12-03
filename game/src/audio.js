@@ -15,6 +15,7 @@ export function createAudio() {
   let engineGain = null;
   let skidSource = null;
   let skidGain = null;
+  let skidFilter = null;
   let muted = false;
   let ready = false;
 
@@ -52,7 +53,7 @@ export function createAudio() {
     skidSource = context.createBufferSource();
     skidSource.buffer = buffer;
     skidSource.loop = true;
-    const skidFilter = context.createBiquadFilter();
+    skidFilter = context.createBiquadFilter();
     skidFilter.type = 'bandpass';
     skidFilter.frequency.value = 900;
     skidFilter.Q.value = 0.8;
@@ -98,8 +99,12 @@ export function createAudio() {
     isMuted() {
       return muted;
     },
-    /** speedRatio 0..1 (boost can push it past 1); driftAmount 0..1; running false silences. */
-    setEngine(speedRatio, driftAmount, running) {
+    /**
+     * speedRatio 0..1 (boost can push it past 1); driftAmount 0..1; running false
+     * silences. Off the asphalt the tyre noise drops in pitch and turns to rumble;
+     * a slipstream adds a faint wind hiss over the top.
+     */
+    setEngine(speedRatio, driftAmount, running, offTrack, drafting) {
       if (!ready) return;
       const now = context.currentTime;
       const ratio = Math.max(0, Math.min(1.25, speedRatio));
@@ -108,7 +113,11 @@ export function createAudio() {
       engineOscB.frequency.setTargetAtTime(pitch * 0.5 + 2, now, 0.05);
       engineFilter.frequency.setTargetAtTime(320 + ratio * 1600, now, 0.05);
       engineGain.gain.setTargetAtTime(running ? 0.16 : 0, now, 0.08);
-      skidGain.gain.setTargetAtTime(running ? Math.max(0, Math.min(1, driftAmount)) * 0.22 : 0, now, 0.05);
+      const tyreNoise = running
+        ? Math.max(Math.max(0, Math.min(1, driftAmount)) * 0.22, offTrack ? 0.13 : 0, (drafting || 0) * 0.06)
+        : 0;
+      skidGain.gain.setTargetAtTime(tyreNoise, now, 0.05);
+      skidFilter.frequency.setTargetAtTime(offTrack ? 480 : 900, now, 0.08);
     },
     countdownBeep(isGo) {
       tone(isGo ? 880 : 440, isGo ? 0.45 : 0.18, 'square', 0.2, 0);
@@ -120,6 +129,29 @@ export function createAudio() {
     boostWhoosh() {
       tone(220, 0.3, 'sawtooth', 0.1, 0);
       tone(440, 0.3, 'sawtooth', 0.08, 0.06);
+    },
+    driftBoost() {
+      tone(540, 0.14, 'triangle', 0.2, 0);
+      tone(880, 0.22, 'triangle', 0.18, 0.07);
+    },
+    bump() {
+      tone(72, 0.16, 'triangle', 0.34, 0);
+      tone(118, 0.1, 'square', 0.12, 0.01);
+    },
+    overtake() {
+      tone(740, 0.1, 'sine', 0.18, 0);
+      tone(990, 0.16, 'sine', 0.16, 0.07);
+    },
+    positionLost() {
+      tone(330, 0.12, 'sine', 0.14, 0);
+      tone(220, 0.18, 'sine', 0.12, 0.08);
+    },
+    resetWhoosh() {
+      tone(180, 0.2, 'sawtooth', 0.07, 0);
+      tone(360, 0.16, 'sawtooth', 0.05, 0.05);
+    },
+    uiClick() {
+      tone(620, 0.06, 'sine', 0.14, 0);
     },
     finishFanfare() {
       const notes = [523, 659, 784, 1047];
